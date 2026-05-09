@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI 流水线写作工具</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0f1419; --panel: #1a1f2e; --panel2: #232937;
+  --border: #2d3548; --text: #e4e8f0; --text-dim: #8892a6;
+  --accent: #4a9eff; --accent-hover: #6cb0ff;
+  --success: #4ade80; --warn: #fbbf24; --danger: #f87171;
+  --code-bg: #0d1117;
+}
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: var(--bg); color: var(--text); height: 100vh; overflow: hidden;
+  font-size: 14px; line-height: 1.6;
+}
+.app { display: grid; grid-template-columns: 280px 1fr 320px; height: 100vh; }
+
+/* ========== 左侧栏 ========== */
+.sidebar { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.sidebar-header { padding: 14px; border-bottom: 1px solid var(--border); }
+.sidebar-header h1 { font-size: 16px; margin-bottom: 10px; }
+.search-box { width: 100%; padding: 6px 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; }
+.search-box:focus { outline: none; border-color: var(--accent); }
+.sop-list { flex: 1; overflow-y: auto; padding: 8px; }
+.sop-group { margin-bottom: 8px; }
+.group-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; cursor: pointer; font-size: 12px; color: var(--text-dim); font-weight: 600; }
+.group-header:hover { color: var(--text); }
+.group-items { padding-left: 8px; }
+.group-items.collapsed { display: none; }
+.sop-item { padding: 8px 10px; margin: 2px 0; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 13px; transition: background 0.15s; position: relative; }
+.sop-item:hover { background: var(--panel2); }
+.sop-item.active { background: var(--accent); color: white; }
+.sop-item .icon { font-size: 16px; }
+.sop-item .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sop-actions { display: flex; gap: 4px; opacity: 0; transition: opacity 0.15s; }
+.sop-item:hover .sop-actions { opacity: 1; }
+.sop-actions button { background: none; border: none; color: inherit; cursor: pointer; padding: 2px 4px; font-size: 12px; opacity: 0.7; }
+.sop-actions button:hover { opacity: 1; }
+.sidebar-footer { padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
+.btn { padding: 7px 12px; border: 1px solid var(--border); background: var(--panel2); color: var(--text); border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.15s; }
+.btn:hover { background: var(--border); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: white; }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: white; }
+.btn.success { background: var(--success); border-color: var(--success); color: #0f1419; }
+.btn.sm { padding: 4px 8px; font-size: 12px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ========== 主区 ========== */
+.main { display: flex; flex-direction: column; overflow: hidden; }
+.main-header { padding: 12px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.main-header .title { font-size: 15px; font-weight: 600; flex: 1; }
+.topic-input { flex: 1; min-width: 200px; padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px; }
+.topic-input:focus { outline: none; border-color: var(--accent); }
+.control-bar { display: flex; gap: 6px; }
+
+.main-content { flex: 1; overflow-y: auto; padding: 16px 24px; }
+.article-display { max-width: 900px; margin: 0 auto; white-space: pre-wrap; word-wrap: break-word; font-family: "Georgia", "Songti SC", serif; font-size: 15px; line-height: 1.9; }
+.article-display h1, .article-display h2, .article-display h3 { margin: 20px 0 10px; color: var(--accent); font-family: inherit; }
+.article-display .step-divider { margin: 24px 0; padding: 8px 12px; background: var(--panel); border-left: 3px solid var(--accent); border-radius: 4px; font-size: 13px; color: var(--text-dim); font-family: sans-serif; }
+.article-display .stream-cursor { display: inline-block; width: 2px; height: 1em; background: var(--accent); animation: blink 1s infinite; vertical-align: text-bottom; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* ========== 右侧进度面板 ========== */
+.progress-panel { background: var(--panel); border-left: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.progress-header { padding: 14px; border-bottom: 1px solid var(--border); font-size: 14px; font-weight: 600; }
+.progress-body { flex: 1; overflow-y: auto; padding: 14px; font-size: 13px; }
+.progress-section { margin-bottom: 18px; }
+.progress-section h3 { font-size: 12px; color: var(--text-dim); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+.stat-row { display: flex; justify-content: space-between; padding: 4px 0; }
+.stat-row .val { color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums; }
+.progress-bar { width: 100%; height: 6px; background: var(--panel2); border-radius: 3px; overflow: hidden; margin-top: 6px; }
+.progress-bar-fill { height: 100%; background: var(--accent); transition: width 0.3s; }
+.status-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+.status-idle { background: var(--panel2); color: var(--text-dim); }
+.status-running { background: var(--warn); color: #1a1f2e; }
+.status-done { background: var(--success); color: #1a1f2e; }
+.status-error { background: var(--danger); color: white; }
+.log-entry { padding: 6px 8px; margin: 4px 0; background: var(--panel2); border-radius: 4px; font-size: 12px; font-family: monospace; border-left: 2px solid var(--text-dim); }
+.log-entry.info { border-left-color: var(--accent); }
+.log-entry.warn { border-left-color: var(--warn); }
+.log-entry.error { border-left-color: var(--danger); }
+.log-entry.success { border-left-color: var(--success); }
+.chapter-nav { max-height: 200px; overflow-y: auto; }
+.chapter-link { padding: 4px 8px; cursor: pointer; border-radius: 4px; font-size: 12px; color: var(--text-dim); }
+.chapter-link:hover { background: var(--panel2); color: var(--text); }
+
+/* ========== 模态框 ========== */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; z-index: 100; }
+.modal-overlay.hidden { display: none; }
+.modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; width: 90%; max-width: 800px; max-height: 90vh; display: flex; flex-direction: column; overflow: hidden; }
+.modal-header { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+.modal-header h2 { font-size: 16px; }
+.modal-close { background: none; border: none; color: var(--text-dim); font-size: 22px; cursor: pointer; }
+.modal-body { padding: 18px; overflow-y: auto; flex: 1; }
+.modal-footer { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+
+.form-group { margin-bottom: 14px; }
+.form-group label { display: block; font-size: 13px; margin-bottom: 5px; color: var(--text-dim); font-weight: 600; }
+.form-group input, .form-group textarea, .form-group select {
+  width: 100%; padding: 8px 10px; background: var(--panel2); border: 1px solid var(--border);
+  border-radius: 6px; color: var(--text); font-size: 13px; font-family: inherit;
+}
+.form-group textarea { min-height: 80px; resize: vertical; font-family: "Consolas", monospace; }
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus { outline: none; border-color: var(--accent); }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-help { font-size: 11px; color: var(--text-dim); margin-top: 3px; }
+
+.step-card, .trigger-card { background: var(--panel2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+.step-card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.step-card-header .step-num { background: var(--accent); color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px; font-weight: 600; }
+
+/* ========== Toast ========== */
+.toast-container { position: fixed; top: 20px; right: 20px; z-index: 9999; display: flex; flex-direction: column; gap: 8px; }
+.toast { padding: 10px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 13px; box-shadow: 0 4px 12px rgba(0,0,0,0.3); animation: slideIn 0.3s; max-width: 320px; }
+.toast.success { border-left: 3px solid var(--success); }
+.toast.error { border-left: 3px solid var(--danger); }
+.toast.warn { border-left: 3px solid var(--warn); }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+/* 滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <!-- ========== 左侧栏 ========== -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>📖 流水线写作</h1>
+      <input type="text" class="search-box" id="searchBox" placeholder="搜索SOP...">
+    </div>
+    <div class="sop-list" id="sopList"></div>
+    <div class="sidebar-footer">
+      <button class="btn primary" onclick="openSopEditor()">➕ 新建SOP</button>
+      <div style="display:flex; gap:6px;">
+        <button class="btn sm" style="flex:1;" onclick="openSettings()">⚙️ 设置</button>
+        <button class="btn sm" style="flex:1;" onclick="importSOPs()">📥 导入</button>
+        <button class="btn sm" style="flex:1;" onclick="exportSOPs()">📤 导出</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========== 主区 ========== -->
+  <main class="main">
+    <div class="main-header">
+      <div class="title" id="currentSopName">未选择SOP</div>
+      <input type="text" class="topic-input" id="topicInput" placeholder="请输入写作主题...">
+      <div class="control-bar">
+        <button class="btn primary" id="btnStart" onclick="startPipeline()">▶ 开始</button>
+        <button class="btn" id="btnPause" onclick="pausePipeline()" disabled>⏸ 暂停</button>
+        <button class="btn danger" id="btnStop" onclick="stopPipeline()" disabled>⏹ 停止</button>
+        <button class="btn success" id="btnResume" onclick="resumePipeline()" style="display:none;">↻ 续跑</button>
+        <button class="btn" onclick="exportArticle()">💾 导出</button>
+        <button class="btn" onclick="clearArticle()">🗑 清空</button>
+      </div>
+    </div>
+    <div class="main-content" id="articleContent">
+      <div class="article-display" id="articleDisplay">
+        <p style="color: var(--text-dim); text-align: center; margin-top: 100px;">
+          👈 左侧选择一个SOP,输入主题后点击"开始"
+        </p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ========== 右侧进度面板 ========== -->
+  <aside class="progress-panel">
+    <div class="progress-header">📊 流水线状态</div>
+    <div class="progress-body">
+      <div class="progress-section">
+        <h3>状态</h3>
+        <div class="stat-row">
+          <span>当前状态</span>
+          <span id="statusBadge" class="status-badge status-idle">空闲</span>
+        </div>
+        <div class="stat-row"><span>阶段</span><span class="val" id="statStep">-/-</span></div>
+        <div class="stat-row"><span>回合</span><span class="val" id="statLoop">-/-</span></div>
+        <div class="stat-row"><span>本回合字数</span><span class="val" id="statLoopWords">0</span></div>
+        <div class="stat-row"><span>总字数</span><span class="val" id="statTotalWords">0</span></div>
+        <div class="progress-bar"><div class="progress-bar-fill" id="progressFill" style="width:0%"></div></div>
+      </div>
+      <div class="progress-section">
+        <h3>📑 章节导航</h3>
+        <div class="chapter-nav" id="chapterNav">
+          <div style="color:var(--text-dim); font-size:12px;">暂无章节</div>
+        </div>
+      </div>
+      <div class="progress-section">
+        <h3>📋 执行日志</h3>
+        <div id="logList"></div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ========== SOP编辑器模态框 ========== -->
+<div class="modal-overlay hidden" id="sopModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2 id="sopModalTitle">编辑SOP</h2>
+      <button class="modal-close" onclick="closeSopEditor()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-row">
+        <div class="form-group">
+          <label>名称</label>
+          <input type="text" id="sopName" placeholder="例如:玄幻长篇">
+        </div>
+        <div class="form-group">
+          <label>图标 (emoji)</label>
+          <input type="text" id="sopIcon" placeholder="📖" maxlength="2">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>分组</label>
+          <input type="text" id="sopGroup" placeholder="例如:小说/剧本" list="groupList">
+          <datalist id="groupList"></datalist>
+        </div>
+        <div class="form-group">
+          <label>目标总字数(估算)</label>
+          <input type="number" id="sopTargetWords" placeholder="30000" value="30000">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>System Prompt (人设)</label>
+        <textarea id="sopSystemPrompt" rows="5" placeholder="你是一位经验丰富的小说作家..."></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>📝 流水线阶段 (Steps)</label>
+        <div id="stepsContainer"></div>
+        <button class="btn sm" onclick="addStep()">➕ 添加阶段</button>
+        <div class="form-help">变量:{topic} {last} {last_500} {step_N} {loop_index} {loop_total}</div>
+      </div>
+
+      <div class="form-group">
+        <label>🎯 触发器 (Triggers)</label>
+        <div id="triggersContainer"></div>
+        <button class="btn sm" onclick="addTrigger()">➕ 添加触发器</button>
+        <div class="form-help">监听输出内容,遇到关键词时:终止/跳过/注入新指令</div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeSopEditor()">取消</button>
+      <button class="btn primary" onclick="saveSop()">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- ========== 设置模态框 ========== -->
+<div class="modal-overlay hidden" id="settingsModal">
+  <div class="modal" style="max-width: 600px;">
+    <div class="modal-header">
+      <h2>⚙️ 全局设置</h2>
+      <button class="modal-close" onclick="closeSettings()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="form-group">
+        <label>API Base URL</label>
+        <input type="text" id="apiBase" placeholder="https://api.openai.com/v1">
+        <div class="form-help">通过 Cloudflare Worker 代理转发,可填任意 OpenAI 兼容端点</div>
+      </div>
+      <div class="form-group">
+        <label>API Key</label>
+        <input type="password" id="apiKey" placeholder="sk-...">
+        <div class="form-help">仅保存在浏览器本地,不上传任何服务器</div>
+      </div>
+      <div class="form-group">
+        <label>模型名称</label>
+        <input type="text" id="apiModel" placeholder="gpt-4o-mini">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Temperature</label>
+          <input type="number" id="apiTemp" step="0.1" min="0" max="2" value="0.8">
+        </div>
+        <div class="form-group">
+          <label>默认 max_tokens</label>
+          <input type="number" id="apiMaxTokens" value="8000">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>防啰嗦注入(追加到每次prompt末尾)</label>
+        <textarea id="silenceRule" rows="3">【强制】:直接输出正文第一个字,禁止任何开场白、标题、元解释、结语、总结。不要说"好的"、"接下来"、"以下是"。</textarea>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeSettings()">取消</button>
+      <button class="btn primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+/* ==================== 全局状态 ==================== */
+const DB_NAME = 'writer_db_v1';
+const DB_VERSION = 1;
+let db = null;
+
+let state = {
+  sops: [],
+  currentSopId: null,
+  settings: {
+    apiBase: 'https://api.openai.com/v1',
+    apiKey: '',
+    apiModel: 'gpt-4o-mini',
+    apiTemp: 0.8,
+    apiMaxTokens: 8000,
+    silenceRule: '【强制】:直接输出正文第一个字,禁止任何开场白、标题、元解释、结语、总结。不要说"好的"、"接下来"、"以下是"。'
+  },
+  pipeline: {
+    running: false,
+    paused: false,
+    aborted: false,
+    abortController: null,
+    currentStepIdx: 0,
+    currentLoopIdx: 0,
+    messages: [],          // [{role, content, stepIdx, loopIdx}]
+    fullArticle: '',       // 累积全文
+    stepOutputs: [],       // 每个step的完整输出(供引用)
+    currentTopic: '',
+    currentSopSnapshot: null
+  }
+};
+
+/* ==================== IndexedDB ==================== */
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => { db = req.result; resolve(db); };
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('sops')) d.createObjectStore('sops', { keyPath: 'id' });
+      if (!d.objectStoreNames.contains('config')) d.createObjectStore('config', { keyPath: 'key' });
+      if (!d.objectStoreNames.contains('pipeline')) d.createObjectStore('pipeline', { keyPath: 'key' });
+    };
+  });
+}
+function dbPut(store, data) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).put(data);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+function dbGet(store, key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function dbGetAll(store) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function dbDelete(store, key) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readwrite');
+    tx.objectStore(store).delete(key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/* ==================== 初始化 ==================== */
+async function init() {
+  await openDB();
+  // 加载配置
+  const cfg = await dbGet('config', 'settings');
+  if (cfg) Object.assign(state.settings, cfg.value);
+  // 加载SOP
+  state.sops = await dbGetAll('sops');
+  if (state.sops.length === 0) {
+    // 内置示例SOP
+    const demo = createDemoSOP();
+    state.sops.push(demo);
+    await dbPut('sops', demo);
+  }
+  renderSopList();
+  // 检查未完成任务
+  const saved = await dbGet('pipeline', 'last');
+  if (saved && saved.value && saved.value.pipeline && saved.value.pipeline.running && !saved.value.pipeline.aborted) {
+    if (confirm('检测到未完成的写作任务,是否恢复?\n\n主题:' + (saved.value.pipeline.currentTopic || '(无)'))) {
+      restorePipeline(saved.value);
+    } else {
+      await dbDelete('pipeline', 'last');
+    }
+  }
+}
+
+function createDemoSOP() {
+  return {
+    id: 'demo-' + Date.now(),
+    name: '示例:玄幻长篇(3万字)',
+    icon: '🐉',
+    group: '示例',
+    targetWords: 30000,
+    system_prompt: '你是一位资深网络小说作家,擅长玄幻题材。文风简练有力,善用画面感和节奏把控。你严格遵循用户指令,只输出正文内容,绝不添加解释、标题、开场白或结语。',
+    steps: [
+      {
+        name: '生成故事大纲',
+        prompt: '主题:{topic}\n\n请为这篇玄幻长篇生成一份详细的故事大纲,包含:\n1. 核心设定(世界观、修炼体系)\n2. 主角背景\n3. 五大关键情节节点\n4. 结局方向\n\n直接输出大纲内容,使用清晰的分段结构。',
+        loop: 1,
+        reference: 'none',
+        max_tokens: 4000
+      },
+      {
+        name: '生成人物设定',
+        prompt: '基于以下大纲,生成3-5个核心人物的详细设定(外貌、性格、动机、能力):\n\n{last}\n\n直接输出人物卡,每个人物单独成段。',
+        loop: 1,
+        reference: 'step_1',
+        max_tokens: 3000
+      },
+      {
+        name: '正文逐章创作',
+        prompt: '【大纲参考】\n{step_1}\n\n【人物设定】\n{step_2}\n\n【上文结尾】\n{last_500}\n\n现在请写【第{loop_index}章】(共{loop_total}章)。\n要求:\n- 字数不少于6000字\n- 有对话、有动作、有心理、有场景\n- 承接上文,推进主线情节\n- 在章节末尾留一个悬念或钩子\n\n直接从第{loop_index}章标题开始写,标题格式为"第X章 章节名"。',
+        loop: 5,
+        reference: 'last',
+        max_tokens: 10000
+      }
+    ],
+    triggers: [
+      { keyword: '【全文完】', type: 'terminate', action: '' },
+      { keyword: '[SKIP]', type: 'skip', action: '' }
+    ]
+  };
+}
+
+/* ==================== SOP 列表渲染 ==================== */
+function renderSopList() {
+  const container = document.getElementById('sopList');
+  const search = document.getElementById('searchBox').value.toLowerCase();
+  const filtered = state.sops.filter(s => !search || s.name.toLowerCase().includes(search));
+  // 分组
+  const groups = {};
+  filtered.forEach(s => {
+    const g = s.group || '未分组';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push(s);
+  });
+  // 渲染
+  let html = '';
+  const collapsed = JSON.parse(localStorage.getItem('collapsed_groups') || '{}');
+  for (const g of Object.keys(groups).sort()) {
+    const isCollapsed = collapsed[g];
+    html += `<div class="sop-group">
+      <div class="group-header" onclick="toggleGroup('${g}')">
+        <span>${isCollapsed ? '▶' : '▼'} ${g} (${groups[g].length})</span>
+      </div>
+      <div class="group-items ${isCollapsed ? 'collapsed' : ''}">
+        ${groups[g].map(s => `
+          <div class="sop-item ${s.id === state.currentSopId ? 'active' : ''}" onclick="selectSop('${s.id}')">
+            <span class="icon">${s.icon || '📄'}</span>
+            <span class="name">${escapeHtml(s.name)}</span>
+            <div class="sop-actions">
+              <button onclick="event.stopPropagation(); editSop('${s.id}')" title="编辑">✏️</button>
+              <button onclick="event.stopPropagation(); duplicateSop('${s.id}')" title="复制">📋</button>
+              <button onclick="event.stopPropagation(); deleteSop('${s.id}')" title="删除">🗑️</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+  }
+  container.innerHTML = html || '<div style="color:var(--text-dim); padding:20px; text-align:center; font-size:12px;">暂无SOP,点击下方新建</div>';
+  // 更新分组datalist
+  const gl = document.getElementById('groupList');
+  gl.innerHTML = [...new Set(state.sops.map(s => s.group).filter(Boolean))].map(g => `<option value="${g}">`).join('');
+}
+
+function toggleGroup(g) {
+  const collapsed = JSON.parse(localStorage.getItem('collapsed_groups') || '{}');
+  collapsed[g] = !collapsed[g];
+  localStorage.setItem('collapsed_groups', JSON.stringify(collapsed));
+  renderSopList();
+}
+
+function selectSop(id) {
+  state.currentSopId = id;
+  const sop = state.sops.find(s => s.id === id);
+  document.getElementById('currentSopName').textContent = sop ? (sop.icon + ' ' + sop.name) : '未选择';
+  renderSopList();
+}
+
+/* ==================== SOP 编辑器 ==================== */
+let editingSopId = null;
+let editingSteps = [];
+let editingTriggers = [];
+
+function openSopEditor(id = null) {
+  editingSopId = id;
+  let sop;
+  if (id) {
+    sop = state.sops.find(s => s.id === id);
+    document.getElementById('sopModalTitle').textContent = '编辑SOP';
+  } else {
+    sop = { name: '', icon: '📄', group: '', targetWords: 30000, system_prompt: '', steps: [], triggers: [] };
+    document.getElementById('sopModalTitle').textContent = '新建SOP';
+  }
+  document.getElementById('sopName').value = sop.name;
+  document.getElementById('sopIcon').value = sop.icon || '📄';
+  document.getElementById('sopGroup').value = sop.group || '';
+  document.getElementById('sopTargetWords').value = sop.targetWords || 30000;
+  document.getElementById('sopSystemPrompt').value = sop.system_prompt || '';
+  editingSteps = JSON.parse(JSON.stringify(sop.steps || []));
+  editingTriggers = JSON.parse(JSON.stringify(sop.triggers || []));
+  renderSteps();
+  renderTriggers();
+  document.getElementById('sopModal').classList.remove('hidden');
+}
+function closeSopEditor() {
+  document.getElementById('sopModal').classList.add('hidden');
+}
+function editSop(id) { openSopEditor(id); }
+
+function renderSteps() {
+  const c = document.getElementById('stepsContainer');
+  c.innerHTML = editingSteps.map((s, i) => `
+    <div class="step-card">
+      <div class="step-card-header">
+        <span class="step-num">Step ${i+1}</span>
+        <div>
+          <button class="btn sm" onclick="moveStep(${i}, -1)" ${i===0?'disabled':''}>↑</button>
+          <button class="btn sm" onclick="moveStep(${i}, 1)" ${i===editingSteps.length-1?'disabled':''}>↓</button>
+          <button class="btn sm danger" onclick="removeStep(${i})">删除</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>阶段名称</label>
+        <input type="text" value="${escapeHtml(s.name||'')}" onchange="editingSteps[${i}].name=this.value">
+      </div>
+      <div class="form-group">
+        <label>Prompt 模板</label>
+        <textarea rows="4" onchange="editingSteps[${i}].prompt=this.value">${escapeHtml(s.prompt||'')}</textarea>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>循环次数</label>
+          <input type="number" value="${s.loop||1}" min="1" onchange="editingSteps[${i}].loop=parseInt(this.value)||1">
+        </div>
+        <div class="form-group">
+          <label>引用历史</label>
+          <select onchange="editingSteps[${i}].reference=this.value">
+            <option value="none" ${s.reference==='none'?'selected':''}>不引用</option>
+            <option value="last" ${s.reference==='last'?'selected':''}>上一step全文</option>
+            <option value="last_500" ${s.reference==='last_500'?'selected':''}>上一step末尾500字</option>
+            <option value="all" ${s.reference==='all'?'selected':''}>全部历史</option>
+            ${editingSteps.slice(0,i).map((_,j)=>`<option value="step_${j+1}" ${s.reference==='step_'+(j+1)?'selected':''}>step ${j+1} 输出</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>max_tokens</label>
+          <input type="number" value="${s.max_tokens||8000}" onchange="editingSteps[${i}].max_tokens=parseInt(this.value)||8000">
+        </div>
+      </div>
+    </div>
+  `).join('');
+}
+function addStep() {
+  editingSteps.push({ name: '新阶段', prompt: '', loop: 1, reference: 'last', max_tokens: 8000 });
+  renderSteps();
+}
+function removeStep(i) { editingSteps.splice(i,1); renderSteps(); }
+function moveStep(i, d) {
+  const j = i+d;
+  if (j<0||j>=editingSteps.length) return;
+  [editingSteps[i], editingSteps[j]] = [editingSteps[j], editingSteps[i]];
+  renderSteps();
+}
+
+function renderTriggers() {
+  const c = document.getElementById('triggersContainer');
+  c.innerHTML = editingTriggers.map((t, i) => `
+    <div class="trigger-card">
+      <div class="form-row">
+        <div class="form-group">
+          <label>关键词</label>
+          <input type="text" value="${escapeHtml(t.keyword||'')}" onchange="editingTriggers[${i}].keyword=this.value">
+        </div>
+        <div class="form-group">
+          <label>触发动作</label>
+          <select onchange="editingTriggers[${i}].type=this.value; renderTriggers()">
+            <option value="terminate" ${t.type==='terminate'?'selected':''}>终止整个流水线</option>
+            <option value="skip" ${t.type==='skip'?'selected':''}>跳过当前loop</option>
+            <option value="inject" ${t.type==='inject'?'selected':''}>注入新指令继续</option>
+          </select>
+        </div>
+      </div>
+      ${t.type==='inject'?`
+      <div class="form-group">
+        <label>注入指令(作为下一个user消息)</label>
+        <textarea rows="2" onchange="editingTriggers[${i}].action=this.value">${escapeHtml(t.action||'')}</textarea>
+      </div>`:''}
+      <button class="btn sm danger" onclick="removeTrigger(${i})">删除此触发器</button>
+    </div>
+  `).join('');
+}
+function addTrigger() {
+  editingTriggers.push({ keyword: '', type: 'terminate', action: '' });
+  renderTriggers();
+}
+function removeTrigger(i) { editingTriggers.splice(i,1); renderTriggers(); }
+
+async function saveSop() {
+  const name = document.getElementById('sopName').value.trim();
+  if (!name) { toast('请填写SOP名称', 'error'); return; }
+  const sop = {
+    id: editingSopId || 'sop-' + Date.now() + '-' + Math.random().toString(36).slice(2,8),
+    name,
+    icon: document.getElementById('sopIcon').value || '📄',
+    group: document.getElementById('sopGroup').value.trim() || '未分组',
+    targetWords: parseInt(document.getElementById('sopTargetWords').value) || 30000,
+    system_prompt: document.getElementById('sopSystemPrompt').value,
+    steps: editingSteps,
+    triggers: editingTriggers
+  };
+  await dbPut('sops', sop);
+  if (editingSopId) {
+    const idx = state.sops.findIndex(s => s.id === editingSopId);
+    state.sops[idx] = sop;
+  } else {
+    state.sops.push(sop);
+  }
+  closeSopEditor();
+  renderSopList();
+  toast('保存成功', 'success');
+}
+
+async function deleteSop(id) {
+  if (!confirm('确定删除此SOP?')) return;
+  await dbDelete('sops', id);
+  state.sops = state.sops.filter(s => s.id !== id);
+  if (state.currentSopId === id) state.currentSopId = null;
+  renderSopList();
+  toast('已删除', 'success');
+}
+
+async function duplicateSop(id) {
+  const sop = state.sops.find(s => s.id === id);
+  if (!sop) return;
+  const copy = JSON.parse(JSON.stringify(sop));
+  copy.id = 'sop-' + Date.now() + '-' + Math.random().toString(36).slice(2,8);
+  copy.name = sop.name + ' (副本)';
+  await dbPut('sops', copy);
+  state.sops.push(copy);
+  renderSopList();
+  toast('已复制', 'success');
+}
+
+/* ==================== 设置 ==================== */
+function openSettings() {
+  document.getElementById('apiBase').value = state.settings.apiBase;
+  document.getElementById('apiKey').value = state.settings.apiKey;
+  document.getElementById('apiModel').value = state.settings.apiModel;
+  document.getElementById('apiTemp').value = state.settings.apiTemp;
+  document.getElementById('apiMaxTokens').value = state.settings.apiMaxTokens;
+  document.getElementById('silenceRule').value = state.settings.silenceRule;
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+async function saveSettings() {
+  state.settings.apiBase = document.getElementById('apiBase').value.trim();
+  state.settings.apiKey = document.getElementById('apiKey').value.trim();
+  state.settings.apiModel = document.getElementById('apiModel').value.trim();
+  state.settings.apiTemp = parseFloat(document.getElementById('apiTemp').value) || 0.8;
+  state.settings.apiMaxTokens = parseInt(document.getElementById('apiMaxTokens').value) || 8000;
+  state.settings.silenceRule = document.getElementById('silenceRule').value;
+  await dbPut('config', { key: 'settings', value: state.settings });
+  closeSettings();
+  toast('设置已保存', 'success');
+}
+
+/* ==================== 导入/导出 SOPs ==================== */
+function exportSOPs() {
+  const data = { version: 1, sops: state.sops, exportedAt: new Date().toISOString() };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `sops-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('已导出', 'success');
+}
+
+function importSOPs() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.json';
+  input.onchange = async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const data = JSON.parse(text);
+      const sops = data.sops || (Array.isArray(data) ? data : [data]);
+      for (const s of sops) {
+        s.id = s.id || ('sop-' + Date.now() + '-' + Math.random().toString(36).slice(2,8));
+        await dbPut('sops', s);
+      }
+      state.sops = await dbGetAll('sops');
+      renderSopList();
+      toast(`导入成功:${sops.length}个SOP`, 'success');
+    } catch (err) {
+      toast('导入失败:' + err.message, 'error');
+    }
+  };
+  input.click();
+}
+
+/* ==================== 流水线引擎(核心) ==================== */
+async function startPipeline() {
+  if (!state.currentSopId) { toast('请先选择SOP', 'error'); return; }
+  if (!state.settings.apiKey) { toast('请先在设置中填写API Key', 'error'); openSettings(); return; }
+  const topic = document.getElementById('topicInput').value.trim();
+  if (!topic) { toast('请输入写作主题', 'error'); return; }
+  const sop = state.sops.find(s => s.id === state.currentSopId);
+  if (!sop) return;
+
+  // 初始化pipeline
+  state.pipeline = {
+    running: true,
+    paused: false,
+    aborted: false,
+    abortController: null,
+    currentStepIdx: 0,
+    currentLoopIdx: 0,
+    messages: [],
+    fullArticle: '',
+    stepOutputs: [],
+    currentTopic: topic,
+    currentSopSnapshot: JSON.parse(JSON.stringify(sop))
+  };
+  clearDisplay();
+  updateUI();
+  log('🚀 流水线启动:' + sop.name, 'info');
+  log('📝 主题:' + topic, 'info');
+  await runPipeline();
+}
+
+async function runPipeline() {
+  const sop = state.pipeline.currentSopSnapshot;
+  try {
+    for (let i = state.pipeline.currentStepIdx; i < sop.steps.length; i++) {
+      state.pipeline.currentStepIdx = i;
+      const step = sop.steps[i];
+      if (!state.pipeline.stepOutputs[i]) state.pipeline.stepOutputs[i] = '';
+      log(`━━━ Step ${i+1}: ${step.name} ━━━`, 'info');
+      appendDivider(`Step ${i+1}: ${step.name}`);
+
+      const startLoop = state.pipeline.currentLoopIdx || 0;
+      for (let l = startLoop; l < (step.loop || 1); l++) {
+        state.pipeline.currentLoopIdx = l;
+        if (state.pipeline.aborted) return;
+        while (state.pipeline.paused) {
+          await sleep(300);
+          if (state.pipeline.aborted) return;
+        }
+        log(`▶ 回合 ${l+1}/${step.loop}`, 'info');
+        if (step.loop > 1) appendDivider(`回合 ${l+1}/${step.loop}`);
+
+        const result = await executeLoop(sop, step, i, l);
+        if (result === 'terminate') { log('🛑 触发终止', 'warn'); finishPipeline(); return; }
+        if (result === 'skip') { log('⏭ 跳过本回合', 'warn'); continue; }
+        // inject 已在流内部处理
+      }
+      state.pipeline.currentLoopIdx = 0;  // 重置loop计数,进下一step
+      await savePipelineState();
+    }
+    finishPipeline();
+  } catch (err) {
+    log('❌ 错误:' + err.message, 'error');
+    toast('流水线出错:' + err.message, 'error');
+    state.pipeline.running = false;
+    updateUI();
+  }
+}
+
+async function executeLoop(sop, step, stepIdx, loopIdx) {
+  // 构建prompt
+  let prompt = renderPrompt(step.prompt, sop, step, stepIdx, loopIdx);
+  // 追加防啰嗦规则
+  if (state.settings.silenceRule) prompt += '\n\n' + state.settings.silenceRule;
+
+  // 构建messages
+  const messages = [{ role: 'system', content: sop.system_prompt || '' }];
+  // 引用历史逻辑:这里简化,prompt模板里已通过变量注入引用
+  messages.push({ role: 'user', content: prompt });
+
+  // 流式调用 + 自动续写
+  let fullOutput = '';
+  let continueCount = 0;
+  const maxContinues = 10; // 防止无限续写
+
+  while (true) {
+    if (state.pipeline.aborted) return 'abort';
+    const { content, finish_reason, triggered } = await streamCall(messages, step.max_tokens, sop.triggers || [], fullOutput);
+
+    fullOutput += content;
+
+    // 触发器处理
+    if (triggered) {
+      if (triggered.type === 'terminate') return 'terminate';
+      if (triggered.type === 'skip') { 
+        state.pipeline.stepOutputs[stepIdx] += fullOutput + '\n\n';
+        state.pipeline.fullArticle += fullOutput + '\n\n';
+        await savePipelineState();
+        return 'skip';
+      }
+      if (triggered.type === 'inject') {
+        log('💉 注入指令继续', 'info');
+        messages.push({ role: 'assistant', content: fullOutput });
+        messages.push({ role: 'user', content: triggered.action + '\n\n' + state.settings.silenceRule });
+        continueCount++;
+        if (continueCount >= maxContinues) break;
+        continue;
+      }
+    }
+
+    // 长度截断自动续写
+    if (finish_reason === 'length' && continueCount < maxContinues) {
+      log('✂️ 输出被截断,自动续写...', 'warn');
+      messages.push({ role: 'assistant', content: fullOutput });
+      messages.push({ role: 'user', content: '紧接上文最后一字继续,不要重复之前任何内容,不要说"好的/继续",直接输出下一个字。' });
+      continueCount++;
+      continue;
+    }
+    break;
+  }
+
+  state.pipeline.stepOutputs[stepIdx] += fullOutput + '\n\n';
+  state.pipeline.fullArticle += fullOutput + '\n\n';
+  await savePipelineState();
+  updateStats();
+  updateChapterNav();
+  return 'ok';
+}
+
+/* 变量替换 */
+function renderPrompt(tpl, sop, step, stepIdx, loopIdx) {
+  const p = state.pipeline;
+  let out = tpl;
+  out = out.replace(/\{topic\}/g, p.currentTopic);
+  out = out.replace(/\{loop_index\}/g, loopIdx + 1);
+  out = out.replace(/\{loop_total\}/g, step.loop || 1);
+  // last:上一step完整输出 or 上一loop输出
+  const lastOutput = loopIdx > 0 ? getLastLoopOutput(stepIdx) : (stepIdx > 0 ? (p.stepOutputs[stepIdx-1] || '') : '');
+  out = out.replace(/\{last\}/g, lastOutput);
+  out = out.replace(/\{last_500\}/g, lastOutput.slice(-500));
+  // step_N
+  out = out.replace(/\{step_(\d+)\}/g, (_, n) => p.stepOutputs[parseInt(n)-1] || '');
+  return out;
+}
+
+function getLastLoopOutput(stepIdx) {
+  // 简单返回当前step已积累的输出的末尾部分
+  return state.pipeline.stepOutputs[stepIdx] || '';
+}
+
+/* ==================== API 流式调用 ==================== */
+async function streamCall(messages, maxTokens, triggers, priorBuffer='') {
+  const url = (state.settings.apiBase.replace(/\/$/, '')) + '/chat/completions';
+  // 通过CF Worker转发:使用相对路径 + X-Target-Base
+  const useProxy = state.settings.apiBase.startsWith('http');
+  const fetchUrl = useProxy ? '/api/chat/completions' : url;
+
+  const body = {
+    model: state.settings.apiModel,
+    messages: messages,
+    temperature: state.settings.apiTemp,
+    max_tokens: maxTokens || state.settings.apiMaxTokens,
+    stream: true
+  };
+
+  const abortCtrl = new AbortController();
+  state.pipeline.abortController = abortCtrl;
+
+  let attempt = 0;
+  const maxAttempts = 3;
+  while (attempt < maxAttempts) {
+    try {
+      const resp = await fetch(fetchUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + state.settings.apiKey,
+          'X-Target-Base': state.settings.apiBase
+        },
+        body: JSON.stringify(body),
+        signal: abortCtrl.signal
+      });
+      if (!resp.ok) {
+        const txt = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${txt.slice(0,200)}`);
+      }
+      return await readStream(resp, triggers, priorBuffer, abortCtrl);
+    } catch (err) {
+      if (err.name === 'AbortError') throw err;
+      attempt++;
+      if (attempt >= maxAttempts) throw err;
+      const wait = Math.pow(3, attempt) * 1000;
+      log(`⚠️ 请求失败(${err.message}),${wait/1000}s后重试(${attempt}/${maxAttempts})`, 'warn');
+      await sleep(wait);
+    }
+  }
+}
+
+async function readStream(resp, triggers, priorBuffer, abortCtrl) {
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  let finish_reason = null;
+  let triggered = null;
+  const cursorEl = createCursor();
+
+  try {
+    while (true) {
+      if (state.pipeline.aborted) { abortCtrl.abort(); break; }
+      while (state.pipeline.paused) {
+        await sleep(200);
+        if (state.pipeline.aborted) { abortCtrl.abort(); break; }
+      }
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const l = line.trim();
+        if (!l || !l.startsWith('data:')) continue;
+        const data = l.slice(5).trim();
+        if (data === '[DONE]') { finish_reason = finish_reason || 'stop'; break; }
+        try {
+          const j = JSON.parse(data);
+          const delta = j.choices?.[0]?.delta?.content || '';
+          const fr = j.choices?.[0]?.finish_reason;
+          if (fr) finish_reason = fr;
+          if (delta) {
+            content += delta;
+            appendToDisplay(delta, cursorEl);
+            // 触发器检测
+            const combined = priorBuffer + content;
+            for (const t of triggers) {
+              if (t.keyword && combined.includes(t.keyword)) {
+                triggered = t;
+                abortCtrl.abort();
+                break;
+              }
+            }
+            if (triggered) break;
+          }
+        } catch(e) {}
+      }
+      if (triggered) break;
+    }
+  } catch (err) {
+    if (err.name !== 'AbortError') throw err;
+  } finally {
+    removeCursor(cursorEl);
+  }
+  return { content, finish_reason, triggered };
+}
+
+/* ==================== 控制按钮 ==================== */
+function pausePipeline() {
+  state.pipeline.paused = !state.pipeline.paused;
+  log(state.pipeline.paused ? '⏸ 已暂停' : '▶ 已恢复', 'warn');
+  updateUI();
+}
+function stopPipeline() {
+  if (!confirm('确定停止流水线?未完成的内容会保留。')) return;
+  state.pipeline.aborted = true;
+  state.pipeline.running = false;
+  if (state.pipeline.abortController) state.pipeline.abortController.abort();
+  log('⏹ 已停止', 'warn');
+  updateUI();
+}
+async function resumePipeline() {
+  const saved = await dbGet('pipeline', 'last');
+  if (saved && saved.value) {
+    restorePipeline(saved.value);
+  } else {
+    toast('没有可恢复的任务', 'warn');
+  }
+}
+function restorePipeline(data) {
+  state.pipeline = data.pipeline;
+  state.pipeline.aborted = false;
+  state.pipeline.paused = false;
+  state.pipeline.running = true;
+  state.pipeline.abortController = null;
+  // 还原显示
+  document.getElementById('articleDisplay').textContent = state.pipeline.fullArticle;
+  document.getElementById('topicInput').value = state.pipeline.currentTopic;
+  updateStats();
+  updateChapterNav();
+  updateUI();
+  log('↻ 已恢复任务,继续执行', 'success');
+  runPipeline();
+}
+
+function finishPipeline() {
+  state.pipeline.running = false;
+  log('✅ 流水线执行完毕', 'success');
+  toast('写作完成!', 'success');
+  savePipelineState();
+  updateUI();
+}
+
+/* ==================== 状态持久化 ==================== */
+async function savePipelineState() {
+  const snapshot = {
+    pipeline: {
+      ...state.pipeline,
+      abortController: null  // 不能序列化
+    }
+  };
+  try {
+    await dbPut('pipeline', { key: 'last', value: snapshot });
+  } catch(e) { console.error(e); }
+}
+
+/* ==================== 显示 & UI ==================== */
+function clearDisplay() {
+  document.getElementById('articleDisplay').innerHTML = '';
+}
+function appendToDisplay(text, cursorEl) {
+  const disp = document.getElementById('articleDisplay');
+  if (cursorEl && cursorEl.parentNode === disp) {
+    const node = document.createTextNode(text);
+    disp.insertBefore(node, cursorEl);
+  } else {
+    disp.appendChild(document.createTextNode(text));
+  }
+  const content = document.getElementById('articleContent');
+  const nearBottom = content.scrollTop + content.clientHeight >= content.scrollHeight - 100;
+  if (nearBottom) content.scrollTop = content.scrollHeight;
+}
+function appendDivider(text) {
+  const disp = document.getElementById('articleDisplay');
+  const div = document.createElement('div');
+  div.className = 'step-divider';
+  div.textContent = '▸ ' + text;
+  disp.appendChild(div);
+}
+function createCursor() {
+  const disp = document.getElementById('articleDisplay');
+  const c = document.createElement('span');
+  c.className = 'stream-cursor';
+  disp.appendChild(c);
+  return c;
+}
+function removeCursor(c) { if (c && c.parentNode) c.parentNode.removeChild(c); }
+
+function updateUI() {
+  const p = state.pipeline;
+  document.getElementById('btnStart').disabled = p.running;
+  document.getElementById('btnPause').disabled = !p.running;
+  document.getElementById('btnStop').disabled = !p.running;
+  document.getElementById('btnPause').textContent = p.paused ? '▶ 恢复' : '⏸ 暂停';
+  const badge = document.getElementById('statusBadge');
+  badge.className = 'status-badge ';
+  if (p.running && p.paused) { badge.className += 'status-running'; badge.textContent = '已暂停'; }
+  else if (p.running) { badge.className += 'status-running'; badge.textContent = '运行中'; }
+  else if (p.aborted) { badge.className += 'status-error'; badge.textContent = '已停止'; }
+  else { badge.className += 'status-idle'; badge.textContent = '空闲'; }
+  updateStats();
+}
+
+function updateStats() {
+  const p = state.pipeline;
+  const sop = p.currentSopSnapshot;
+  if (sop) {
+    document.getElementById('statStep').textContent = `${p.currentStepIdx+1}/${sop.steps.length}`;
+    const step = sop.steps[p.currentStepIdx];
+    if (step) document.getElementById('statLoop').textContent = `${p.currentLoopIdx+1}/${step.loop}`;
+  }
+  const total = p.fullArticle.length;
+  document.getElementById('statTotalWords').textContent = total.toLocaleString();
+  // 本回合:近似用最后一段
+  const lastChunk = (p.stepOutputs[p.currentStepIdx] || '').slice(-10000);
+  document.getElementById('statLoopWords').textContent = lastChunk.length.toLocaleString();
+  // 进度条
+  const target = sop?.targetWords || 30000;
+  const pct = Math.min(100, (total / target * 100));
+  document.getElementById('progressFill').style.width = pct + '%';
+}
+
+function updateChapterNav() {
+  const text = state.pipeline.fullArticle;
+  const matches = [...text.matchAll(/第[\d一二三四五六七八九十百零〇]+章[^\n]*/g)];
+  const nav = document.getElementById('chapterNav');
+  if (matches.length === 0) { nav.innerHTML = '<div style="color:var(--text-dim); font-size:12px;">暂无章节</div>'; return; }
+  nav.innerHTML = matches.map(m => `<div class="chapter-link" onclick="jumpTo(${m.index})">${escapeHtml(m[0].slice(0,30))}</div>`).join('');
+}
+function jumpTo(pos) {
+  // 简单定位:滚动到大致位置
+  const disp = document.getElementById('articleDisplay');
+  const ratio = pos / state.pipeline.fullArticle.length;
+  const content = document.getElementById('articleContent');
+  content.scrollTop = disp.scrollHeight * ratio;
+}
+
+/* ==================== 日志 ==================== */
+function log(msg, type='info') {
+  const list = document.getElementById('logList');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry ' + type;
+  const time = new Date().toLocaleTimeString('zh-CN', { hour12: false });
+  entry.textContent = `[${time}] ${msg}`;
+  list.appendChild(entry);
+  // 只保留最近50条
+  while (list.children.length > 50) list.removeChild(list.firstChild);
+  list.scrollTop = list.scrollHeight;
+}
+
+/* ==================== 导出 ==================== */
+function exportArticle() {
+  const text = state.pipeline.fullArticle;
+  if (!text.trim()) { toast('暂无内容', 'warn'); return; }
+  const topic = state.pipeline.currentTopic || 'article';
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${topic}-${new Date().toISOString().slice(0,10)}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  toast('已导出', 'success');
+}
+
+function clearArticle() {
+  if (!confirm('确定清空当前文章?已保存的未完成任务也会清除。')) return;
+  state.pipeline.fullArticle = '';
+  state.pipeline.stepOutputs = [];
+  state.pipeline.currentStepIdx = 0;
+  state.pipeline.currentLoopIdx = 0;
+  clearDisplay();
+  updateStats();
+  updateChapterNav();
+  dbDelete('pipeline', 'last');
+  toast('已清空', 'success');
+}
+
+/* ==================== 工具 ==================== */
+function escapeHtml(s) { return (s||'').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[m]); }
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+function toast(msg, type='info') {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.3s'; setTimeout(()=>t.remove(), 300); }, 3000);
+}
+
+/* ==================== 搜索 ==================== */
+document.getElementById('searchBox').addEventListener('input', renderSopList);
+
+/* ==================== 启动 ==================== */
+init().catch(err => {
+  console.error(err);
+  alert('初始化失败:' + err.message);
+});
+
+// 页面关闭前保存
+window.addEventListener('beforeunload', (e) => {
+  if (state.pipeline.running) {
+    savePipelineState();
+    e.preventDefault();
+    e.returnValue = '流水线正在运行,确定离开?';
+  }
+});
+</script>
+</body>
+</html>
